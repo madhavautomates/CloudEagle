@@ -1,0 +1,435 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sync-service-config
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+data:
+  # Application Settings
+  APP_NAME: "sync-service"
+  APP_ENVIRONMENT: "ENVIRONMENT_PLACEHOLDER"
+  APP_LOG_LEVEL: "INFO"
+  APP_TIMEOUT: "60s"
+  
+  # Server Configuration
+  API_PORT: "8080"
+  API_MAX_THREADS: "50"
+  
+  # MongoDB Configuration
+  MONGO_DB_NAME: "sync-db"
+  MONGO_CONNECTION_POOL_SIZE: "50"
+  MONGO_MAX_IDLE_TIME: "10"
+  
+  # Metrics & Monitoring
+  METRICS_ENABLED: "true"
+  METRICS_PORT: "9090"
+  LOGS_FORMAT: "json"
+  
+  # Feature Flags
+  FEATURE_ASYNC_PROCESSING: "true"
+  FEATURE_CACHE_LAYER: "true"
+  
+  # Timeouts
+  REQUEST_TIMEOUT: "60s"
+  DATABASE_TIMEOUT: "20s"
+  EXTERNAL_API_TIMEOUT: "15s"
+  
+  # Rate Limiting
+  RATE_LIMIT_REQUESTS_PER_SECOND: "500"
+  RATE_LIMIT_BURST: "2000"
+  
+  # Cache Configuration
+  CACHE_ENABLED: "true"
+  CACHE_TTL: "600s"
+  
+  # Security
+  CORS_ENABLED: "true"
+  JWT_ENABLED: "true"
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sync-service-secrets
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+type: Opaque
+data:
+  # Base64 encoded values - REPLACE WITH ACTUAL VALUES
+  # Generate with: echo -n "value" | base64
+  mongo-uri: bW9uZ29kYitzcnY6Ly91c2VyOnBhc3NAY2x1c3Rlci5tb25nb2RiLm5ldA==
+  api-key: eW91ci1hcGkta2V5LWhlcmU=
+  jwt-secret: eW91ci1qd3Qtc2VjcmV0LWhlcmU=
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sync-service-network-policy
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+spec:
+  # Select pods this policy applies to
+  podSelector:
+    matchLabels:
+      app: sync-service
+  
+  # Apply to both ingress and egress
+  policyTypes:
+  - Ingress
+  - Egress
+  
+  # INGRESS: Allow traffic from load balancer/ingress controller
+  ingress:
+  # From ingress controller
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 8080
+  
+  # From prometheus for metrics scraping
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: monitoring
+    ports:
+    - protocol: TCP
+      port: 9090
+  
+  # EGRESS: Allow traffic to external services
+  
+  # To MongoDB
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 27017
+    - protocol: TCP
+      port: 27018
+    - protocol: TCP
+      port: 27019
+    - protocol: TCP
+      port: 27020
+  
+  # To HTTPS external APIs
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 443
+  
+  # To HTTP external APIs (if needed)
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 80
+  
+  # DNS queries (both TCP and UDP port 53)
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+
+---
+apiVersion: policy/v1
+kind: PodSecurityPolicy
+metadata:
+  name: sync-service-psp
+  labels:
+    app: sync-service
+spec:
+  # Prevent privilege escalation
+  privileged: false
+  allowPrivilegeEscalation: false
+  
+  # Capabilities - drop all and only add what's needed
+  requiredDropCapabilities:
+  - ALL
+  
+  # Add specific capabilities if needed (none for this app)
+  allowedCapabilities: []
+  
+  # Allowed volume types
+  volumes:
+  - 'configMap'
+  - 'emptyDir'
+  - 'projected'
+  - 'secret'
+  - 'downwardAPI'
+  - 'persistentVolumeClaim'
+  
+  # Host-level policies
+  hostNetwork: false
+  hostIPC: false
+  hostPID: false
+  
+  # Run as non-root
+  runAsUser:
+    rule: 'MustRunAsNonRoot'
+  
+  # SELinux context
+  seLinux:
+    rule: 'MustRunAs'
+    seLinuxOptions:
+      level: "s0:c123,c456"
+  
+  # Read-only root filesystem
+  readOnlyRootFilesystem: true
+
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: sync-service-hpa
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sync-service
+  
+  # Replica limits
+  minReplicas: MIN_REPLICAS_PLACEHOLDER
+  maxReplicas: MAX_REPLICAS_PLACEHOLDER
+  
+  # Scaling metrics
+  metrics:
+  # Scale on CPU utilization
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  
+  # Scale on memory utilization
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  
+  # Scale on custom metrics (optional)
+  # - type: Pods
+  #   pods:
+  #     metric:
+  #       name: http_requests_per_second
+  #     target:
+  #       type: AverageValue
+  #       averageValue: "100"
+  
+  # Scaling behavior
+  behavior:
+    # Scale down behavior (conservative)
+    scaleDown:
+      stabilizationWindowSeconds: 300  # Wait 5 min before scaling down
+      policies:
+      - type: Percent
+        value: 50  # Scale down by 50% max
+        periodSeconds: 60  # Reevaluate every 60s
+      - type: Pods
+        value: 1  # Remove max 1 pod
+        periodSeconds: 60
+      selectPolicy: Min  # Choose policy that scales down least
+    
+    # Scale up behavior (aggressive)
+    scaleUp:
+      stabilizationWindowSeconds: 60  # Wait 60s before scaling up
+      policies:
+      - type: Percent
+        value: 100  # Scale up by 100% max
+        periodSeconds: 30  # Reevaluate every 30s
+      - type: Pods
+        value: 2  # Add max 2 pods
+        periodSeconds: 30
+      selectPolicy: Max  # Choose policy that scales up most
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sync-service-cluster-role
+  labels:
+    app: sync-service
+rules:
+# Read pods
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+
+# Read pod logs
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get"]
+
+# Access events
+- apiGroups: [""]
+  resources: ["events"]
+  verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sync-service-role
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+rules:
+# Read ConfigMaps
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "list", "watch"]
+
+# Read Secrets
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get"]
+
+# Read Services
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list"]
+
+# Read pod logs
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sync-service-rolebinding
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sync-service-role
+subjects:
+- kind: ServiceAccount
+  name: sync-service
+  namespace: NAMESPACE_PLACEHOLDER
+
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: sync-service-quota
+  namespace: NAMESPACE_PLACEHOLDER
+spec:
+  hard:
+    # Pod quota
+    pods: "100"
+    
+    # Compute resources
+    requests.cpu: "100"
+    requests.memory: "200Gi"
+    limits.cpu: "200"
+    limits.memory: "400Gi"
+    
+    # Storage
+    requests.storage: "100Gi"
+    persistentvolumeclaims: "10"
+    
+    # Services (LoadBalancer limited)
+    services.loadbalancers: "2"
+    services.nodeports: "5"
+
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: sync-service-limits
+  namespace: NAMESPACE_PLACEHOLDER
+spec:
+  limits:
+  # Pod limits
+  - type: Pod
+    max:
+      cpu: "2"
+      memory: "2Gi"
+    min:
+      cpu: "100m"
+      memory: "128Mi"
+  
+  # Container limits
+  - type: Container
+    max:
+      cpu: "1"
+      memory: "1Gi"
+    min:
+      cpu: "100m"
+      memory: "128Mi"
+    default:
+      cpu: "500m"
+      memory: "512Mi"
+    defaultRequest:
+      cpu: "250m"
+      memory: "256Mi"
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sync-service-ingress
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+  annotations:
+    kubernetes.io/ingress.class: "gce"
+    kubernetes.io/ingress.global-static-ip-name: "sync-service-ip"
+    networking.gke.io/managed-certificates: "sync-service-cert"
+    kubernetes.io/ingress.allow-http: "false"
+    ingress.gcp.kubernetes.io/pre-shared-cert: "sync-service-ssl-cert"
+spec:
+  rules:
+  - host: "api.sync-service.com"
+    http:
+      paths:
+      - path: "/*"
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: sync-service-lb
+            port:
+              number: 80
+  
+  - host: "sync-service.internal"
+    http:
+      paths:
+      - path: "/*"
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: sync-service-lb
+            port:
+              number: 80
+
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: sync-service-cert
+  namespace: NAMESPACE_PLACEHOLDER
+  labels:
+    app: sync-service
+spec:
+  domains:
+  - api.sync-service.com
+  - sync-service.internal

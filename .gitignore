@@ -1,0 +1,86 @@
+# Java/Maven
+target/
+*.class
+*.jar
+*.war
+.classpath
+.project
+.settings/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+*.iml
+
+# Build
+build/
+dist/
+*.egg-info/
+*.pyc
+__pycache__/
+
+# Kubernetes
+kubeconfig
+.kube/
+secrets/
+*.kubeconfig
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+config/*.env
+!config/qa.env
+!config/staging.env
+!config/prod.env
+secrets/
+*.pem
+*.key
+*.crt
+
+# GCP
+google-cloud-sdk/
+.gcloud/
+gcloud-*.json
+
+# Docker
+docker-compose.override.yml
+.dockerignore
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars
+!terraform.tfvars.example
+
+# Temporary
+tmp/
+temp/
+*.tmp
+.cache/
+
+# CI/CD
+.github/workflows/*.backup.yml
+.gitlab-ci.backup.yml
+
+# Documentation
+docs/node_modules/
+site/
+
+# OS
+Thumbs.db
+.directory
+
+# Git
+.git/
+.gitignore.local
+
+# Keep scripts executable
+!scripts/**/*.sh
